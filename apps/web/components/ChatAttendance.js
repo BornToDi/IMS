@@ -1,6 +1,6 @@
 "use client"
 import { memo, useEffect, useRef, useState } from 'react'
-import { getCurrentLocationWithPlace } from '../lib/location'
+import { getCurrentChatLocation, resolvePlaceName } from '../lib/location'
 import { apiResponse } from '../lib/api'
 import { createPortal } from 'react-dom'
 import { readApiJson } from '../lib/apiJson.mjs'
@@ -79,7 +79,10 @@ export default memo(function ChatAttendance({ accessToken, user, messages, onMes
     try {
       setLocating(true)
       let location
-      try { location = await getCurrentLocationWithPlace({ maximumAge: 0 }) }
+      try {
+        location = await getCurrentChatLocation()
+        location.locationLabel = await resolvePlaceName(location.latitude, location.longitude)
+      }
       catch (err) { throw new Error(`Location is required to sign ${action}. Allow location access and retry. ${err.message || ''}`) }
       finally { setLocating(false) }
       const response = await apiResponse('/api/chat', accessToken, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: `sign ${action}`, attendanceAction: action, ...location, ...(action === 'in' ? { attendanceReason: reason.trim() } : {}) }) })

@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { io } from 'socket.io-client'
-import { getCurrentLocationWithPlace } from '../../lib/location'
+import { getCurrentChatLocation } from '../../lib/location'
 import ChatLocation from '../../components/ChatLocation'
 import Layout from '../../components/Layout'
 import ChatAttendance from '../../components/ChatAttendance'
@@ -100,7 +100,7 @@ function mapUrl(message) {
   return `https://www.google.com/maps?q=${Number(message.latitude)},${Number(message.longitude)}`
 }
 async function requestCurrentLocation() {
-  return getCurrentLocationWithPlace()
+  return getCurrentChatLocation()
 }
 
 const STICKERS = [
@@ -259,6 +259,7 @@ function CompanyChatContent() {
   const [filePreviewUrl, setFilePreviewUrl] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [locationStatus, setLocationStatus] = useState('')
+  const [shareLocation, setShareLocation] = useState(true)
   const [stickerTrayOpen, setStickerTrayOpen] = useState(false)
   const [lightbox, setLightbox] = useState(null)
   const [replyingTo, setReplyingTo] = useState(null)
@@ -572,6 +573,7 @@ function CompanyChatContent() {
   }
 
   async function buildLocationPayload() {
+    if (!shareLocation) return {}
     try {
       setLocationStatus('Getting location...')
       const loc = await requestCurrentLocation()
@@ -579,7 +581,7 @@ function CompanyChatContent() {
       setTimeout(() => setLocationStatus(''), 1800)
       return loc
     } catch (err) {
-      setLocationStatus(err.message || 'Location failed')
+      setLocationStatus((err.message || 'Location unavailable') + '. Sending without location.')
       setTimeout(() => setLocationStatus(''), 2500)
       return {}
     }
@@ -940,7 +942,11 @@ function CompanyChatContent() {
                 </div>
               ) : null}
 
-              {locationStatus ? <div className="mb-2 rounded-2xl border border-blue-400/20 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-100">📍 {locationStatus}</div> : null}
+              <label className="mb-2 flex items-center gap-2 px-1 text-xs text-slate-200">
+                <input type="checkbox" checked={shareLocation} onChange={event => setShareLocation(event.target.checked)} />
+                Share current location when sending, if your browser permits it
+              </label>
+              {locationStatus ? <div role="status" className="mb-2 rounded-2xl border border-blue-400/20 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-100">📍 {locationStatus}</div> : null}
               <div className="grid grid-cols-[44px_44px_minmax(0,1fr)] items-center gap-1.5 rounded-2xl border border-white/10 bg-[#111b21] p-2 shadow-sm sm:flex sm:gap-2 sm:p-2.5">
                 <button
                   type="button"

@@ -57,7 +57,7 @@ export async function resolvePlaceName(latitude, longitude) {
   return lookup
 }
 
-export async function getCurrentLocationWithPlace({ maximumAge = 30000 } = {}) {
+async function getBrowserPosition(maximumAge) {
   if (typeof window !== 'undefined' && window.isSecureContext === false) {
     throw new Error('Open this site using HTTPS to allow current location access')
   }
@@ -65,16 +65,32 @@ export async function getCurrentLocationWithPlace({ maximumAge = 30000 } = {}) {
     throw new Error('Location is not supported on this browser')
   }
 
-  const coords = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
-      (position) => resolve({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude
-      }),
-      (error) => reject(new Error(error?.message || 'Location permission denied')),
+      resolve,
+      error => reject(new Error(
+        ({ 1: 'Location permission denied', 2: 'Current location unavailable', 3: 'Location request timed out' })[error?.code] ||
+        error?.message || 'Current location unavailable'
+      )),
       { enableHighAccuracy: true, timeout: 12000, maximumAge }
     )
   })
+}
 
-  return { ...coords, locationLabel: await resolvePlaceName(coords.latitude, coords.longitude) }
+export async function getCurrentChatLocation() {
+  const requestedAt = Date.now()
+  const { coords, timestamp } = await getBrowserPosition(0)
+  const { latitude, longitude, accuracy } = coords
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
+      !Number.isFinite(accuracy) || accuracy < 0 ||
+      !Number.isSafeInteger(timestamp) || timestamp < requestedAt || timestamp > Date.now()) {
+    throw new Error('A fresh location is unavailable')
+  }
+  return { latitude, longitude, locationAccuracy: accuracy, locationTimestamp: timestamp }
+}
+
+export async function getCurrentLocationWithPlace({ maximumAge = 30000 } = {}) {
+  const { coords: { latitude, longitude } } = await getBrowserPosition(maximumAge)
+  return { latitude, longitude, locationLabel: await resolvePlaceName(latitude, longitude) }
 }

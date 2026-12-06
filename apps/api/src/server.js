@@ -7,6 +7,7 @@ const cookieParser = require('cookie-parser');
 const http = require('http');
 const { Server } = require('socket.io');
 const { verify } = require('./utils/jwt');
+const { parseChatLocation } = require('./utils/chatLocation');
 const { notifyGlobalChatRecipients } = require('./utils/globalChatNotifications');
 
 const app = express();
@@ -160,7 +161,9 @@ io.on('connection', async (socket) => {
 
   socket.on('send-global-message', async (data = {}) => {
     try {
-      const { content, attachmentUrl, attachmentType, attachmentName, attachmentSize, latitude, longitude, locationLabel, replyToId } = data;
+      const { content, attachmentUrl, attachmentType, attachmentName, attachmentSize, replyToId } = data;
+      const location = parseChatLocation(data);
+      if (!location) return socket.emit('global-message-error', { message: 'Invalid message location' });
       if (!content && !attachmentUrl) return socket.emit('global-message-error', { message: 'Content required' });
 
       const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -175,9 +178,7 @@ io.on('connection', async (socket) => {
           attachmentType: attachmentType || null,
           attachmentName: attachmentName || null,
           attachmentSize: attachmentSize || null,
-          latitude: latitude === undefined || latitude === null || latitude === '' ? null : Number(latitude),
-          longitude: longitude === undefined || longitude === null || longitude === '' ? null : Number(longitude),
-          locationLabel: locationLabel || null,
+          ...location,
           replyToId: replyToId || null
         },
         include: {

@@ -282,7 +282,7 @@ export default function EmployeesPage() {
                         <div className="truncate text-base font-black">{employee.name || 'Unnamed employee'}</div>
                         <div className={`mt-1 truncate text-sm font-semibold ${active ? 'text-slate-300' : 'text-black/55'}`}>{employee.email}</div>
                       </div>
-                      <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${active ? 'border-white/20 bg-white/10 text-white' : roleTone(employee.userRole)}`}>{employee.userRole || 'EMPLOYEE'}</span>
+                      <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${active ? 'border-white/20 bg-white/10 text-white' : roleTone(employee.userRole)}`}>{employee.assistantAccessRequested ? 'Assistant requested' : employee.userRole || 'EMPLOYEE'}</span>
                     </div>
                     <div className={`mt-3 text-xs font-bold ${active ? 'text-slate-300' : 'text-black/55'}`}>{employee.bankName || employeeScopeLabel(employee, user?.id)}</div>
                   </button>
@@ -311,7 +311,7 @@ export default function EmployeesPage() {
                           <div className={`text-xs font-semibold ${active ? 'text-slate-300' : 'text-black/55'}`}>{employee.email}</div>
                           <div className={`text-[11px] font-bold ${active ? 'text-slate-400' : 'text-black/40'}`}>ID: {employee.employeeCode || 'Not set'}</div>
                         </td>
-                        <td className="px-4 py-4"><span className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${active ? 'border-white/20 bg-white/10 text-white' : roleTone(employee.userRole)}`}>{employee.userRole || 'EMPLOYEE'}</span></td>
+                        <td className="px-4 py-4"><span className={`inline-flex rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${active ? 'border-white/20 bg-white/10 text-white' : roleTone(employee.userRole)}`}>{employee.assistantAccessRequested ? 'Assistant requested' : employee.userRole || 'EMPLOYEE'}</span></td>
                         <td className="px-4 py-4 text-sm font-semibold">{employee.bankName || '—'}</td>
                         <td className="px-4 py-4 text-sm font-semibold">{employee.updatedAt ? new Date(employee.updatedAt).toLocaleDateString() : '—'}</td>
                       </tr>
@@ -338,7 +338,7 @@ export default function EmployeesPage() {
                       <div className="mt-1 text-2xl font-black text-black">{selectedEmployee.name || 'Unnamed employee'}</div>
                       <div className="mt-1 text-sm font-semibold text-black/60">{selectedEmployee.email}</div>
                     </div>
-                    <span className={`rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${roleTone(selectedEmployee.userRole)}`}>{selectedEmployee.userRole || 'EMPLOYEE'}</span>
+                    <span className={`rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${roleTone(selectedEmployee.userRole)}`}>{selectedEmployee.assistantAccessRequested ? 'Assistant requested' : selectedEmployee.userRole || 'EMPLOYEE'}</span>
                   </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl bg-white p-3 shadow-sm">

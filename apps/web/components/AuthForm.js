@@ -32,9 +32,10 @@ export default function AuthForm({ mode = 'login', onSubmit, fixedRole = null, d
     const errors = {}
     if (mode === 'register' && !name.trim()) errors.name = 'Name is required'
     if (!email.trim()) errors.email = 'Email is required'
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = 'Enter a valid email'
     if (!password) errors.password = 'Password is required'
     else if (password.length < 8) errors.password = 'Password must be at least 8 characters'
+    if (mode === 'register' && new TextEncoder().encode(password).length > 72) errors.password = 'Password must be at most 72 UTF-8 bytes'
     if (registeringBank && !bankName.trim()) errors.bankName = 'Select bank name'
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
@@ -77,9 +78,10 @@ export default function AuthForm({ mode = 'login', onSubmit, fixedRole = null, d
               <select id="userRole" value={userRole} onChange={(e) => { setUserRole(e.target.value); if (e.target.value !== 'BANK') setBankName('') }} className={selectClass}>
                 <option value="BANK">Bank user</option>
                 <option value="ADMIN">Admin / Sir</option>
-                <option value="ASSISTANT">Assistant (Admin without POS access)</option>
                 <option value="EMPLOYEE">Employee / Engineer</option>
+                <option value="ASSISTANT">Employee / Engineer (request Assistant access)</option>
               </select>
+              {userRole === 'ASSISTANT' && <p className="mt-1 text-xs text-slate-600">You can sign in as an employee immediately. An IMS admin can approve Assistant access.</p>}
             </div>
           )}
           {fixedRole && (

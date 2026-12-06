@@ -1,6 +1,7 @@
 const prisma = require('../prismaClient');
 const path = require('path');
 const fs = require('fs');
+const { parseChatLocation } = require('../utils/chatLocation');
 const { notifyGlobalChatRecipients } = require('../utils/globalChatNotifications');
 const publicUser = { id: true, name: true, email: true, avatarUrl: true, userRole: true, bankName: true };
 const replyInclude = { select: { id: true, content: true, attachmentName: true, author: { select: publicUser } } };
@@ -8,16 +9,18 @@ const replyInclude = { select: { id: true, content: true, attachmentName: true, 
 async function postGlobalMessage(req, res) {
   try {
     const userId = req.userId;
-    const { content, latitude, longitude, locationLabel, replyToId } = req.body;
+    const { content, replyToId } = req.body;
     if (!userId) return res.status(401).json({ error: 'Not authenticated' });
     if (!content) return res.status(400).json({ error: 'Content required' });
+    const location = parseChatLocation(req.body);
+    if (!location) return res.status(400).json({ error: 'Invalid message location' });
     let messageContent = content;
     if (req.body.attendanceAction !== undefined) {
       const action = req.body.attendanceAction;
       const viewer = await prisma.user.findUnique({ where: { id: userId }, select: { userRole: true } });
       if (!viewer || !['ADMIN', 'ASSISTANT', 'EMPLOYEE', 'FIELD_EMPLOYEE'].includes(viewer.userRole)) return res.status(403).json({ error: 'Attendance is available to employees, assistants and admins only' });
       if (!['in', 'out'].includes(action) || content !== `sign ${action}` || replyToId) return res.status(400).json({ error: 'Invalid attendance action' });
-      if (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude) > 180) return res.status(400).json({ error: 'A valid current location is required to sign in or out' });
+      if (location.latitude === undefined) return res.status(400).json({ error: 'A valid current location is required to sign in or out' });
       if (action === 'in' && req.body.attendanceReason === undefined) return res.status(400).json({ error: 'Enter a sign in reason' });
     }
     if (req.body.attendanceReason !== undefined) {
@@ -32,9 +35,7 @@ async function postGlobalMessage(req, res) {
       data: {
         authorId: userId,
         content: messageContent,
-        latitude: latitude === undefined || latitude === null || latitude === '' ? null : Number(latitude),
-        longitude: longitude === undefined || longitude === null || longitude === '' ? null : Number(longitude),
-        locationLabel: locationLabel || null,
+        ...location,
         replyToId: replyToId || null
       },
       include: { author: { select: publicUser }, replyTo: replyInclude }
@@ -97,7 +98,13 @@ async function uploadGlobalFile(req, res) {
     if (!file) return res.status(400).json({ error: 'No file provided' });
 
     const fileUrl = `/uploads/${file.filename}`;
-    const { content, latitude, longitude, locationLabel, replyToId } = req.body || {};
+    const { content, replyToId } = req.body || {};
+
+    const location = parseChatLocation(req.body || {}, { multipart: true });
+    if (!location) {
+      await fs.promises.rm(file.path, { force: true });
+      return res.status(400).json({ error: 'Invalid message location' });
+    }
 
     const fileRecord = await prisma.globalFile.create({
       data: {
@@ -117,9 +124,7 @@ async function uploadGlobalFile(req, res) {
         attachmentType: file.mimetype,
         attachmentSize: file.size,
         attachmentUrl: fileUrl,
-        latitude: latitude === undefined || latitude === null || latitude === '' ? null : Number(latitude),
-        longitude: longitude === undefined || longitude === null || longitude === '' ? null : Number(longitude),
-        locationLabel: locationLabel || null,
+        ...location,
         replyToId: replyToId || null
       },
       include: { author: { select: publicUser }, replyTo: replyInclude }

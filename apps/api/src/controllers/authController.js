@@ -7,6 +7,7 @@ const { notifyBankRegistration } = require('../utils/bankRegistrationNotificatio
 const publicUserSelect = {
   id: true,
   employeeCode: true,
+  assistantAccessRequested: true,
   name: true,
   email: true,
   avatarUrl: true,
@@ -29,6 +30,7 @@ function serializeUser(user) {
   return {
     id: user.id,
     employeeCode: user.employeeCode,
+    assistantAccessRequested: user.assistantAccessRequested,
     name: user.name,
     email: user.email,
     avatarUrl: user.avatarUrl,
@@ -60,19 +62,21 @@ function trimOrNull(value) {
 }
 
 async function register(req, res) {
-  const { name, email, password, bankName } = req.body;
-  if (!name || !email || !password) return res.status(400).json({ error: 'Missing fields' });
-  if (String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  const normalizedEmail = String(email).trim().toLowerCase();
+  const { name, email, password, bankName } = req.body || {};
+  if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Name is required' });
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Enter a valid email' });
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters and at most 72 UTF-8 bytes' });
+  }
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (existing) return res.status(409).json({ error: 'Email already exists' });
-  const requestedRole = String(req.body.userRole || 'EMPLOYEE').toUpperCase();
-  const allowedRoles = ['BANK', 'ADMIN', 'EMPLOYEE', 'ASSISTANT'];
-  const userRole = allowedRoles.includes(requestedRole) ? requestedRole : 'EMPLOYEE';
-  if (!['BANK', 'ADMIN'].includes(userRole)) {
-    const adminCount = await prisma.user.count({ where: { userRole: { in: ['ADMIN', 'MANAGEMENT'] } } });
-    if (adminCount > 0) return res.status(403).json({ error: 'Internal employee and assistant accounts must be created by the IMS admin' });
+  const requestedRole = String(req.body.userRole ?? 'EMPLOYEE').trim().toUpperCase();
+  if (!['BANK', 'ADMIN', 'EMPLOYEE', 'ASSISTANT'].includes(requestedRole)) {
+    return res.status(403).json({ error: 'This role is unavailable for self-registration' });
   }
+  const assistantAccessRequested = requestedRole === 'ASSISTANT';
+  const userRole = assistantAccessRequested ? 'EMPLOYEE' : requestedRole;
   if (userRole === 'ADMIN') {
     const adminCount = await prisma.user.count({ where: { userRole: { in: ['ADMIN', 'MANAGEMENT'] } } });
     if (adminCount > 0) return res.status(403).json({ error: 'Admin registration is disabled after initial setup' });
@@ -87,7 +91,13 @@ async function register(req, res) {
     membership = { bankId: bank.id, bankName: bank.name, bankRole, bankStatus: 'PENDING' };
   }
   const passwordHash = await hashPassword(password);
-  const user = await prisma.user.create({ data: { name: String(name).trim(), email: normalizedEmail, passwordHash, userRole, bankName: trimOrNull(bankName), ...membership } });
+  let user;
+  try {
+    user = await prisma.user.create({ data: { name: name.trim(), email: normalizedEmail, passwordHash, userRole, assistantAccessRequested, ...membership } });
+  } catch (error) {
+    if (error.code === 'P2002') return res.status(409).json({ error: 'Email already exists' });
+    throw error;
+  }
   if (userRole === 'BANK') await notifyBankRegistration(req, user).catch(error => console.error('[bank-registration] notification:', error.code || error.message));
   const access = sendTokens(req, res, user);
   res.json({ user: serializeUser(user), accessToken: access });
@@ -226,6 +236,7 @@ async function adminUpdateUser(req, res) {
     const allowedRoles = ['ADMIN', 'MANAGEMENT', 'ASSISTANT', 'EMPLOYEE', 'FIELD_EMPLOYEE', 'BANK'];
     if (!allowedRoles.includes(normalizedRole)) return res.status(400).json({ error: 'Invalid user role' });
     data.userRole = normalizedRole;
+    if (normalizedRole !== 'EMPLOYEE') data.assistantAccessRequested = false;
   }
   if (Object.keys(data).length === 0) return res.status(400).json({ error: 'Nothing to update' });
 

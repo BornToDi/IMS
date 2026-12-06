@@ -11,6 +11,7 @@ datasource db {
 
 model User {
   id           String    @id @default(uuid())
+  assistantAccessRequested Boolean @default(false)
   employeeCode String?   @unique
   name         String
   email        String    @unique
@@ -376,6 +377,8 @@ model GlobalMessage {
   latitude       Float?
   longitude      Float?
   locationLabel  String?
+  locationAccuracy Float?
+  locationTimestamp DateTime?
   replyTo        GlobalMessage? @relation("GlobalMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replyToId      String?
   replies        GlobalMessage[] @relation("GlobalMessageReplies")

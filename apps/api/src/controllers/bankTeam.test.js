@@ -45,7 +45,7 @@ test.before(async () => {
 });
 test.after(async () => { if (server) await new Promise(resolve => server.close(resolve)); await prisma.$disconnect(); assert.ok(path.resolve(directory).startsWith(path.join(path.resolve(os.tmpdir()), 'ims-bank-team-'))); fs.rmSync(directory, { recursive: true, force: true }); });
 
-test('registration requests membership without granting privileges and blocks self-registration as internal staff', async () => {
+test('registration allows internal employees and keeps privileged access subject to approval', async () => {
   const payload = { name: 'New bank admin', email: 'request-admin@team.test', password: 'valid-password-123', userRole: 'BANK', bankName: bank.name, bankRole: 'ADMIN', bankStatus: 'APPROVED', bankId: otherBank.id };
   const registered = await request('/auth/register', { user: null, body: payload });
   assert.equal(registered.status, 200, JSON.stringify(registered.body));
@@ -62,7 +62,16 @@ test('registration requests membership without granting privileges and blocks se
   assert.equal((await request('/bank-team/me', { user: applicant })).body.canManage, true);
   assert.equal((await prisma.notification.findUnique({ where: { id: adminRequestNotes[0].id } })).isRead, true);
   assert.equal((await request('/auth/register', { user: null, body: { ...payload, email: 'fake-bank@team.test', bankName: 'Not registered' } })).status, 400);
-  assert.equal((await request('/auth/register', { user: null, body: { ...payload, email: 'fake-global@team.test', userRole: 'ASSISTANT' } })).status, 403);
+  const assistant = await request('/auth/register', { user: null, body: { ...payload, email: 'assistant@team.test', userRole: 'ASSISTANT' } });
+  assert.equal(assistant.status, 200);
+  assert.equal(assistant.body.user.userRole, 'EMPLOYEE');
+  assert.equal(assistant.body.user.assistantAccessRequested, true);
+  assert.equal(assistant.body.user.bankId, null);
+  assert.ok(assistant.body.accessToken);
+  const engineer = await request('/auth/register', { user: null, body: { ...payload, email: 'engineer@team.test', userRole: 'EMPLOYEE' } });
+  assert.equal(engineer.status, 200);
+  assert.equal(engineer.body.user.userRole, 'EMPLOYEE');
+  assert.equal(engineer.body.user.assistantAccessRequested, false);
   assert.equal((await request('/auth/admin/users', { user: employee, body: { name: 'Bad', email: 'bad@team.test', password: 'valid-password-123' } })).status, 403);
   assert.equal((await request('/auth/users', { user: employee })).status, 403);
   assert.equal((await request('/auth/admin/users', { user: ims, body: { name: 'Internal', email: 'internal@team.test', password: 'valid-password-123' } })).status, 201);

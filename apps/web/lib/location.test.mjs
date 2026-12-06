@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolvePlaceName, getCurrentLocationWithPlace } from './location.js'
+import { resolvePlaceName, getCurrentLocationWithPlace, getCurrentChatLocation } from './location.js'
 
 test('deployed location lookup uses the website origin, retries failures and preserves current coordinates', async () => {
   const originalFetch = globalThis.fetch
@@ -52,6 +52,20 @@ test('deployed location lookup uses the website origin, retries failures and pre
     assert.deepEqual(await getCurrentLocationWithPlace({ maximumAge: 0 }), {
       latitude: 23.76, longitude: 90.36, locationLabel: 'Tap to view exact location'
     })
+    const coords = { latitude: 0, longitude: 0, accuracy: 12 }
+    navigator.geolocation.getCurrentPosition = (success, error, options) => {
+      assert.equal(options.maximumAge, 0)
+      success({ coords, timestamp: clock })
+    }
+    assert.deepEqual(await getCurrentChatLocation(), {
+      latitude: 0, longitude: 0, locationAccuracy: 12, locationTimestamp: clock
+    })
+    navigator.geolocation.getCurrentPosition = success => success({ coords, timestamp: clock - 1 })
+    await assert.rejects(getCurrentChatLocation(), /fresh location/)
+    for (const [code, message] of [[1, /permission denied/], [2, /unavailable/], [3, /timed out/]]) {
+      navigator.geolocation.getCurrentPosition = (success, error) => error({ code })
+      await assert.rejects(getCurrentChatLocation(), message)
+    }
     navigator.geolocation = undefined
     await assert.rejects(getCurrentLocationWithPlace(), /not supported/)
   } finally {
